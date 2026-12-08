@@ -1,0 +1,80 @@
+# =============================================================
+# CI: runs on every push and pull request
+# =============================================================
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  # Job 1: run all unit and API tests against a real PostgreSQL
+  test:
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: wiremit
+          POSTGRES_PASSWORD: ci_only_password   # throwaway, only exists inside CI
+          POSTGRES_DB: wiremit
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U wiremit"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+
+    env:
+      DB_HOST: localhost
+      DB_PORT: 5432
+      DB_USER: wiremit
+      DB_PASSWORD: ci_only_password
+      DB_NAME: wiremit
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - run: npm install
+
+      - run: npm test
+
+  # Job 2: prove that "docker compose up" really works
+  docker:
+    runs-on: ubuntu-latest
+    needs: test
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Create .env from the example
+        run: cp .env.example .env
+
+      - name: Build and start the API and database
+        run: docker compose up --build --detach --wait
+
+      - name: Health check
+        run: curl --fail --silent http://localhost:3000/health
+
+      - name: Create a transfer
+        run: |
+          curl --fail --silent -X POST http://localhost:3000/transfers \
+            -H "Content-Type: application/json" \
+            -d '{"customerId": 1, "recipientId": 1, "amount": 100}'
+
+      - name: Run the reporting queries
+        run: docker compose exec -T db psql -U wiremit -d wiremit -f /sql/queries.sql
+
+      - name: Show logs if something failed
+        if: failure()
+        run: docker compose logs
+
+      - name: Stop everything
+        if: always()
+        run: docker compose down -v
