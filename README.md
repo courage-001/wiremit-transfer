@@ -97,6 +97,62 @@ docker compose exec db psql -U wiremit -d wiremit -f /sql/queries.sql
 
 ---
 
+## Running on Windows without Docker
+
+I have limited internet bandwidth, so I also ran and tested the service on Windows **without Docker**. I used Node.js on my laptop and a free hosted PostgreSQL database ([Neon](https://neon.tech)).
+
+1. **Create a PostgreSQL database.** In its SQL editor, run `db/schema.sql`, then `db/seed.sql`.
+2. **Copy `.env.example` to `.env`** and fill in your database settings. Hosted databases like Neon need an encrypted connection, so add `PGSSLMODE=require`:
+   ```
+   DB_HOST=ep-xxxx.aws.neon.tech
+   DB_PORT=5432
+   DB_USER=your_user
+   DB_PASSWORD=your_password
+   DB_NAME=neondb
+   PGSSLMODE=require
+   PORT=3000
+   ```
+3. **Install and start** in Command Prompt. Node.js 20.6 or newer is needed for `--env-file`:
+   ```
+   npm install
+   node --env-file=.env src/server.js
+   ```
+4. **Run the Task 1 queries** by pasting `db/queries.sql` into the database's SQL editor.
+
+### Command Prompt examples
+
+Command Prompt doesn't support the `\` line breaks or single quotes used in the Linux examples above. Use these one-line versions instead, with `\"` inside the JSON:
+
+```
+curl http://localhost:3000/health
+
+curl -X POST http://localhost:3000/transfers -H "Content-Type: application/json" -d "{\"customerId\":1,\"recipientId\":1,\"amount\":100}"
+
+curl -X POST http://localhost:3000/transfers -H "Content-Type: application/json" -d "{\"customerId\":1,\"recipientId\":1,\"amount\":5}"
+
+curl -X POST http://localhost:3000/transfers -H "Content-Type: application/json" -d "{\"customerId\":1,\"recipientId\":3,\"amount\":50}"
+
+curl http://localhost:3000/transfers/1
+
+curl -X PATCH http://localhost:3000/transfers/1/cancel
+
+curl http://localhost:3000/customers/1/transfers
+
+curl "http://localhost:3000/customers/1/transfers?status=PAID"
+```
+
+Replace `1` in the transfer examples with the `id` returned when you create a transfer.
+
+### Tests on Windows
+
+```
+node --env-file=.env --test
+```
+
+> ⚠️ This resets the database to the sample data.
+
+---
+
 ## Running the tests
 
 There are two test files:
@@ -190,5 +246,5 @@ The original function had four problems:
 
 ## Notes
 
-- **Development environment:** I have limited internet bandwidth, so I wrote the code through the GitHub website and used GitHub Actions to install packages, run the tests and build the Docker images on every push.
+- **Development environment:** I have limited internet bandwidth, so I committed the code through the GitHub website. GitHub Actions installs the packages, runs the tests and builds the Docker images on every push. Locally, I ran and tested the service on Windows with Node.js and a hosted PostgreSQL database (see "Running on Windows without Docker").
 - **AI use:** I used an AI assistant while building this, which the brief allows. I have reviewed every line and can explain it.
